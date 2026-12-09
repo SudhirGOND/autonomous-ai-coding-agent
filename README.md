@@ -1,6 +1,6 @@
 # Autonomous Regression & Test-Repair Agent
 
-[![CI Tests](https://github.com/OWNER/REPO/actions/workflows/ci-tests.yml/badge.svg)](https://github.com/OWNER/REPO/actions/workflows/ci-tests.yml)
+[CI Tests][https://github.com/SudhirGOND/autonomous-ai-coding-agent/actions](https://github.com/SudhirGOND/autonomous-ai-coding-agent/actions)
 
 An AST-aware, sandbox-verified Python engineering agent that diagnoses failing tests or broken scripts, applies minimal syntax-checked patches, and self-corrects within a bounded 3-attempt budget inside a network-isolated Docker container.
 
