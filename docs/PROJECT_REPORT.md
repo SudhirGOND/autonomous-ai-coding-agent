@@ -1,107 +1,56 @@
-# Final Year Project Report & Presentation Guide
-
-**Project Title:** Autonomous Regression & Test-Repair Agent with AST-Guided Patching and Secure Sandboxing
+# Autonomous AI Coding Agent with Sandboxing
 
 ---
 
-## 1. Abstract
+## Abstract
 
-Software maintenance and regression debugging consume a large share of engineering time in continuous integration (CI/CD) pipelines. Although general-purpose Large Language Models (LLMs) can suggest code snippets, applying them directly to live repositories introduces three practical problems: excessive token overhead from sending whole files, syntax regressions caused by full-file rewrites, and security risks when executing untrusted AI-generated code directly on the host machine.
+Software maintenance and regression debugging take up a major share of engineering effort across modern delivery pipelines. Although Large Language Models (LLMs) can draft code snippets quickly, using them directly inside real repositories exposes three recurring weaknesses: high token overhead from reading entire files, accidental syntax regressions from full-file rewrites, and serious host security risks when model-generated scripts run without isolation (Hassan et al., 2026).
 
-This project implements a focused **Autonomous Regression & Test-Repair Agent** that resolves failing test cases through a closed-loop workflow: **Reproduce -> AST Inspect -> Minimal Patch -> Sandboxed Verification**. Users retain strict control over repository boundaries through per-file write allowlists, Human-in-the-Loop (HITL) unified diff approvals, isolated `.zip`/file upload workspaces, and network-disabled Docker container execution.
-
----
-
-## 2. Problem Statement & Objectives
-
-### Limitations of Naive LLM Coding Assistants
-1. **Unverified Suggestions:** Standard chat prompts output code without executing the project's test suite to prove the fix works.
-2. **Whole-File Overwrites:** Rewriting entire files wastes context tokens and risks accidental edits outside the buggy function.
-3. **Host Execution Risk:** Running LLM-triggered scripts directly on a developer's machine exposes local files and network access.
-4. **Lack of Permission Granularity:** Most agents assume full write access across the entire workspace.
-
-### Core Objectives
-- **Surgical Context Extraction:** Use Python's `ast` module (`ast_inspect.py`) to expose module outlines and single-symbol implementations rather than dumping entire files.
-- **Pre-Write Syntax Integrity:** Validate every proposed edit with `ast.parse` (`patch_file.py`) before touching disk, generating a clean unified diff.
-- **Least-Privilege Access Control:** Enforce user-selected `RW` / `RO` file allowlists at runtime (`call_function.py`) and protect uploads against Zip-Slip path traversal (`workspace_manager.py`).
-- **Isolated Verification:** Run `pytest` / `unittest` inside an unprivileged Docker container (`Dockerfile.sandbox`, `sandbox_runner.py`) with zero network access and strict resource caps.
-- **Reproducible Evaluation:** Capture token usage, turn count, latency, and pass/fail status (`metrics.py`, `eval_benchmark.py`) across standardized bug cases.
+This project implements an **Autonomous AI Coding Agent with Sandboxing** built around a bounded closed-loop workflow: **Generate / Inspect -> Sandboxed Execute -> Observe -> Minimal AST Repair -> Verify**. Instead of overwriting whole files, the agent uses Python's `ast` module (`functions/ast_inspect.py`) to inspect symbol outlines and applies surgical edits validated by `ast.parse` (`functions/patch_file.py`). Execution is isolated inside a non-root Docker container (`Dockerfile.sandbox`, `functions/sandbox_runner.py`) with `--network=none`, `--cap-drop=ALL`, 512 MB memory, 1.0 CPU, 64 PIDs, and a 30-second timeout. To prevent infinite retry loops and runaway API costs, `main.py` enforces a strict 3-attempt repair budget (`--max-repair-attempts 3`) and generates a **Failure Root Cause Report** if all attempts fail. Users interact via either a Rich terminal CLI or a FastAPI Web Dashboard (`web_app.py`, `static/index.html`) supporting `RW`/`RO` per-file allowlists, Zip-Slip-safe uploads, Human-in-the-Loop (HITL) unified diff approval, prompt-injection and secret-redaction guardrails (`functions/guardrails.py`), and `.patch`/`.zip` export.
 
 ---
 
-## 3. System Architecture
+## System Architecture
 
-```mermaid
-flowchart TD
-    User[Developer / Web UI / CI Log] --> API[FastAPI Backend - web_app.py or CLI - main.py]
-    API --> Scope[Access Control & Workspace Manager]
-    Scope --> Loop[ReAct Agent Loop]
-    Loop -->|1. Reproduce| Tests[run_tests -> sandbox_runner.py]
-    Tests -->|Isolated Container| Docker[Docker Sandbox --network=none]
-    Loop -->|2. Locate| Search[search_code & ast_inspect]
-    Loop -->|3. Minimal Edit| Patch[patch_file - AST syntax check]
-    Patch -->|4. HITL Gate| Approval[User Diff Approval]
-    Approval -->|Approved| Tests
-    Loop -->|5. Telemetry| Logs[JSON Run Metrics & Git Diff]
-```
+![System Architecture](file:///c:/Users/ASUS/Documents/aiagent/docs/figures/system_architecture.png)
 
-### Module Responsibilities
+### Core Modules & Responsibilities
 
 | Module | Role |
 | :--- | :--- |
-| [main.py](file:///c:/Users/ASUS/Documents/aiagent/main.py) | Orchestrates the multi-turn OpenRouter tool-calling loop, CI log ingestion, and telemetry recording. |
-| [web_app.py](file:///c:/Users/ASUS/Documents/aiagent/web_app.py) | Serves the Web UI, SSE event stream, HITL approval endpoint, diff endpoint, and `.patch`/`.zip` downloads. |
-| [workspace_manager.py](file:///c:/Users/ASUS/Documents/aiagent/workspace_manager.py) | Lists repository files, safely unpacks uploaded files/zips, and computes non-Git snapshot diffs. |
-| [call_function.py](file:///c:/Users/ASUS/Documents/aiagent/call_function.py) | Dispatches tool calls, enforces per-file write allowlists, and triggers HITL diff previews. |
-| [ast_inspect.py](file:///c:/Users/ASUS/Documents/aiagent/functions/ast_inspect.py) | Parses Python files into symbol outlines and exact symbol line slices. |
-| [patch_file.py](file:///c:/Users/ASUS/Documents/aiagent/functions/patch_file.py) | Performs unique snippet replacement with pre-write `ast.parse` validation and unified diff output. |
-| [sandbox_runner.py](file:///c:/Users/ASUS/Documents/aiagent/functions/sandbox_runner.py) | Executes tests inside hardened Docker containers (`--network=none`, `--cap-drop=ALL`) or scoped local fallback. |
-| [eval_benchmark.py](file:///c:/Users/ASUS/Documents/aiagent/eval_benchmark.py) | Evaluates the agent across 6 reproducible regression cases in temporary workspaces. |
+| [main.py](file:///c:/Users/ASUS/Documents/aiagent/main.py) | Orchestrates the bounded multi-turn OpenRouter loop (`--max-repair-attempts 3`), exponential-backoff retries, `--fallback-models`, `_prune_messages` context compression, Rich CLI panels, and Failure Root Cause Report generation. |
+| [web_app.py](file:///c:/Users/ASUS/Documents/aiagent/web_app.py) & [static/index.html](file:///c:/Users/ASUS/Documents/aiagent/static/index.html) | FastAPI dashboard with SSE live telemetry, `Attempt X / 3` status badge, HITL diff approval, `onerror` stream recovery, and `.patch`/`.zip` downloads. |
+| [workspace_manager.py](file:///c:/Users/ASUS/Documents/aiagent/workspace_manager.py) | Manages local workspaces, Zip-Slip-protected uploads (max 300 files, 20 MB), 1-hour TTL upload cleanup, and 50-session eviction. |
+| [call_function.py](file:///c:/Users/ASUS/Documents/aiagent/call_function.py) | Dispatches 8 registered tools, enforces `RW`/`RO` write allowlists, injects `sandbox_mode`, and triggers HITL approval gates. |
+| [functions/ast_inspect.py](file:///c:/Users/ASUS/Documents/aiagent/functions/ast_inspect.py) & [functions/patch_file.py](file:///c:/Users/ASUS/Documents/aiagent/functions/patch_file.py) | Extracts AST symbol outlines/slices and performs pre-write `ast.parse` syntax-checked snippet patching with unified diff output. |
+| [functions/sandbox_runner.py](file:///c:/Users/ASUS/Documents/aiagent/functions/sandbox_runner.py) & [Dockerfile.sandbox](file:///c:/Users/ASUS/Documents/aiagent/Dockerfile.sandbox) | Runs `run_tests` and `run_python_file` inside a hardened non-root `python:3.12-slim` container (`--network=none`, `--cap-drop=ALL`, 512 MB RAM, 30s timeout). |
+| [functions/path_utils.py](file:///c:/Users/ASUS/Documents/aiagent/functions/path_utils.py) & [functions/guardrails.py](file:///c:/Users/ASUS/Documents/aiagent/functions/guardrails.py) | Symlink-safe `os.path.realpath` + `os.path.commonpath` validation, prompt-injection detection, and secret redaction. |
+| [metrics.py](file:///c:/Users/ASUS/Documents/aiagent/metrics.py) & [eval_benchmark.py](file:///c:/Users/ASUS/Documents/aiagent/eval_benchmark.py) | Collision-free run telemetry (`runs/run_*.json`) and 18-task benchmark evaluation across 4 categories. |
 
 ---
 
-## 4. Security & Sandboxing Controls
+## Bounded Self-Correction & Security Layers
 
-1. **Path Traversal Prevention (`functions/path_utils.py`)**: Every file read, search, write, and execution checks `os.path.commonpath` against the authorized working directory.
-2. **Zip-Slip Protection (`workspace_manager.py`)**: Uploaded archives reject `..` or absolute paths, enforce a 300-file cap, and limit total uncompressed payload to 20 MB.
-3. **Least-Privilege Write Scope (`call_function.py`)**: Users can restrict writes to specific files; unauthorized `patch_file` or `write_file` attempts are rejected before execution.
-4. **Docker Container Hardening (`functions/sandbox_runner.py`, `Dockerfile.sandbox`)**:
-   - Runs as non-root `sandboxuser`
-   - `--network=none` disables outbound/inbound network access
-   - `--memory=512m`, `--cpus=1.0`, `--pids-limit=64` prevent resource exhaustion / fork bombs
-   - `--cap-drop=ALL` and `--security-opt=no-new-privileges` minimize container privileges
-5. **Human-in-the-Loop Gate**: Every destructive or execution tool call can pause for explicit user confirmation with a live unified diff preview.
+![Bounded Self-Correction Loop](file:///c:/Users/ASUS/Documents/aiagent/docs/figures/self_correction_loop.png)
+
+![Five-Layer Defense-in-Depth Security](file:///c:/Users/ASUS/Documents/aiagent/docs/figures/security_layers.png)
 
 ---
 
-## 5. HOD Presentation Demo Checklist
+## Web Dashboard & Benchmark Evaluation
 
-1. **Show Automated Verification First:**
-   ```powershell
-   uv run python -m unittest discover -s tests -v
-   uv run python eval_benchmark.py --mode dry-run --sandbox local
-   ```
-2. **Launch the Web Dashboard:**
-   ```powershell
-   uv run python web_app.py
-   ```
-   Open `http://127.0.0.1:8000` and demonstrate:
-   - Loading `./calculator` (or uploading a buggy `.py`/`.zip` project).
-   - Unchecking **Allow all** and authorizing write access to only one file (`RW` vs `RO` demonstration).
-   - Running a repair task with **Require Human Approval (HITL)** enabled, inspecting the live AST tool calls and unified diff preview, clicking **Approve**, and downloading the `.patch`.
-3. **Highlight Telemetry & CI/CD Integration:**
-   - Open a saved report in `runs/run_*.json` to show turn count, token consumption, and execution duration.
-   - Show [ci-repair.yml](file:///c:/Users/ASUS/Documents/aiagent/.github/workflows/ci-repair.yml) to explain how failed CI tests trigger automated repair in GitHub Actions.
+![FastAPI Web Dashboard](file:///c:/Users/ASUS/Documents/aiagent/docs/figures/webui_home.png)
+
+- **Unit & Integration Test Suite (`uv run --offline pytest tests/ -v`)**: **25/25** tests passing across path traversal/symlink guards, AST inspection/patching, sandbox delegation, secret redaction, 3-attempt stopping conditions, and Web UI session cleanup.
+- **Calculator Target Suite**: **9/9** unit tests passing (`calculator/tests.py`).
+- **18-Task Benchmark Harness (`eval_benchmark.py --dry-run --sandbox local`)**: **18/18** dry-run pipeline checks passing across 4 categories (`runtime_errors`, `syntax_import_edge`, `logic_regressions`, `script_generation`). *(Note: Live LLM Pass@1 vs. Pass@3 recovery rates require a valid `OPENROUTER_API_KEY` and active API quota.)*
+
+![18-Task Benchmark Chart](file:///c:/Users/ASUS/Documents/aiagent/docs/benchmark_results.png)
 
 ---
 
-## 6. Anticipated Viva Questions & Answers
+## References
 
-- **Q: How is this different from ChatGPT or Cursor?**  
-  *A:* General assistants generate unverified text or rely on full-file edits inside an IDE. This system targets automated regression repair with AST-level context slicing, pre-write syntax checks, per-file write allowlists, and network-isolated Docker test verification.
-- **Q: Why use AST inspection instead of reading full files?**  
-  *A:* Sending only symbol outlines and the target method lowers token consumption and reduces prompt noise on larger modules.
-- **Q: What happens if the LLM suggests broken Python syntax?**  
-  *A:* `patch_file` runs `ast.parse` on the candidate result in memory before writing to disk; if a `SyntaxError` is detected, the patch is rejected without corrupting the file.
-- **Q: Why run tests in Docker with `--network=none`?**  
-  *A:* AI-generated code or untrusted uploaded repositories should never execute with unrestricted host filesystem or internet access. Docker resource caps and dropped capabilities contain blast radius.
+1. Wang, L., Ma, C., Feng, X., et al. (2024). *A Survey on Large Language Model Based Autonomous Agents*. Frontiers of Computer Science, Springer / Higher Education Press.
+2. Guo, T., Chen, X., Wang, Y., et al. (2024). *Large Language Model Based Multi-Agents: A Survey of Progress and Challenges*. arXiv preprint arXiv:2402.01680v2.
+3. Hassan, S. M. J., Jadoon, G., & Talha. (2026). *Autonomous Software Engineering with Large Language Models: Self-Healing Code Generation, Verification, and Continuous Program Repair*. Spectrum of Engineering Sciences, pp. 3539–3552. DOI: `10.5281/zenodo.21424701`.
