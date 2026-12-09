@@ -1,0 +1,24 @@
+[project]
+name = "aiagent"
+version = "0.1.0"
+description = "Autonomous Regression & Test-Repair Agent with AST-level minimal patching, scoped file permissions, and Docker sandbox verification."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.165.1",
+    "httpx>=0.28.1",
+    "openai==2.44.0",
+    "python-dotenv==1.1.0",
+    "python-multipart>=0.0.34",
+    "rich>=13.9.0",
+    "uvicorn>=0.55.0",
+]
+
+[dependency-groups]
+dev = [
+    "matplotlib>=3.11.2",
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

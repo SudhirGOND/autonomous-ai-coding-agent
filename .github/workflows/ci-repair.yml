@@ -1,0 +1,70 @@
+name: Autonomous CI Regression & Test-Repair
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      target_repo:
+        description: "Relative path to target repository inside workspace"
+        required: false
+        default: "./calculator"
+
+jobs:
+  test-and-auto-repair:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+
+      - name: Install agent dependencies
+        run: uv sync --frozen
+
+      - name: Run target test suite
+        id: run_target_tests
+        continue-on-error: true
+        run: |
+          TARGET="${{ github.event.inputs.target_repo || './calculator' }}"
+          uv run python -m unittest discover -s "$TARGET" -p "test*.py" -v 2>&1 | tee ci_failure.log
+          exit ${PIPESTATUS[0]}
+
+      - name: Build Docker sandbox image (on failure)
+        if: steps.run_target_tests.outcome == 'failure'
+        run: |
+          docker build -t aiagent-sandbox:latest -f Dockerfile.sandbox .
+
+      - name: Run Autonomous Test-Repair Agent
+        if: steps.run_target_tests.outcome == 'failure' && env.OPENROUTER_API_KEY != ''
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          TARGET="${{ github.event.inputs.target_repo || './calculator' }}"
+          uv run python main.py \
+            --repo "$TARGET" \
+            --ci-log ci_failure.log \
+            --sandbox docker \
+            --max-repair-attempts 3 \
+            --git-branch \
+            --verbose
+          git diff > repair.patch || true
+
+      - name: Upload repair patch & telemetry artifacts
+        if: steps.run_target_tests.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-repair-artifacts
+          path: |
+            ci_failure.log
+            repair.patch
+            runs/
+          if-no-files-found: ignore

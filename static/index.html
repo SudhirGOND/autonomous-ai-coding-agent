@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Autonomous Test-Repair Agent</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #12192e;
+      --panel-2: #18223d;
+      --border: #263459;
+      --text: #e6ecff;
+      --muted: #93a4cc;
+      --accent: #5b8cff;
+      --green: #2dd4bf;
+      --red: #fb7185;
+      --amber: #fbbf24;
+      --mono: "Cascadia Code", "Fira Code", Consolas, monospace;
+      --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 16px 24px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand h1 { margin: 0; font-size: 18px; letter-spacing: 0.2px; }
+    .brand p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+    .badges { display: flex; gap: 8px; flex-wrap: wrap; }
+    .badge {
+      font-size: 12px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .badge.ok { color: var(--green); border-color: rgba(45, 212, 191, 0.35); }
+    .badge.warn { color: var(--amber); border-color: rgba(251, 191, 36, 0.35); }
+    .badge.err { color: var(--red); border-color: rgba(251, 113, 133, 0.35); }
+
+    main {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 16px;
+      padding: 16px 24px;
+      max-width: 1500px;
+      margin: 0 auto;
+    }
+    @media (max-width: 980px) {
+      main { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 14px;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      color: var(--muted);
+    }
+    .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+    .tab-btn {
+      flex: 1;
+      padding: 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--muted);
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 13px;
+    }
+    .tab-btn.active {
+      background: rgba(91, 140, 255, 0.16);
+      border-color: var(--accent);
+      color: var(--text);
+    }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    input[type="text"], select, textarea {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 11px;
+      font-family: inherit;
+      font-size: 13px;
+    }
+    textarea { min-height: 92px; resize: vertical; }
+    .row { display: flex; gap: 8px; align-items: center; }
+    button.primary {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 14px;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    button.primary:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.secondary {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    button.approve { background: #0f766e; color: #fff; border: none; border-radius: 8px; padding: 8px 14px; font-weight: 600; cursor: pointer; }
+    button.reject { background: #9f1239; color: #fff; border: none; border-radius: 8px; padding: 8px 14px; font-weight: 600; cursor: pointer; }
+
+    .file-list {
+      max-height: 310px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg);
+      padding: 6px;
+      margin-top: 8px;
+    }
+    .file-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      font-size: 12px;
+    }
+    .file-item:hover { background: var(--panel-2); }
+    .file-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .file-name {
+      font-family: var(--mono);
+      cursor: pointer;
+      color: var(--text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .file-name:hover { color: var(--accent); text-decoration: underline; }
+    .perm-tag { font-size: 10px; padding: 2px 6px; border-radius: 4px; background: var(--panel-2); color: var(--muted); }
+    .perm-tag.rw { color: var(--green); }
+
+    .options-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--text);
+      margin-top: 8px;
+    }
+
+    .hitl-box {
+      border: 1px solid var(--amber);
+      background: rgba(251, 191, 36, 0.08);
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 16px;
+      display: none;
+    }
+    .hitl-box h3 { margin: 0 0 8px; font-size: 14px; color: var(--amber); }
+
+    .timeline {
+      max-height: 340px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .event-item {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 12px;
+    }
+    .event-head { display: flex; justify-content: space-between; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+    pre {
+      margin: 6px 0 0;
+      font-family: var(--mono);
+      font-size: 12px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      background: #070b16;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      max-height: 280px;
+      overflow-y: auto;
+    }
+    .diff-line-add { color: #34d399; }
+    .diff-line-del { color: #fb7185; }
+    .diff-line-hunk { color: #60a5fa; }
+    .metrics-bar { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+    .hidden { display: none; }
+    .hint { font-size: 11px; color: var(--muted); margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>Autonomous Regression & Test-Repair Agent</h1>
+      <p>User-Authorized File Access • AST-Level Minimal Patches • Sandboxed Verification</p>
+    </div>
+    <div class="badges">
+      <span id="badge-key" class="badge">Checking API key...</span>
+      <span id="badge-docker" class="badge">Checking Docker...</span>
+    </div>
+  </header>
+
+  <main>
+    <section>
+      <div class="card">
+        <h2>1. Grant Workspace Access</h2>
+        <div class="tabs">
+          <button class="tab-btn active" id="tab-local" onclick="switchMode('local')">Local Folder</button>
+          <button class="tab-btn" id="tab-upload" onclick="switchMode('upload')">Upload Files / ZIP</button>
+        </div>
+
+        <div id="panel-local">
+          <label for="repo-path">Folder Path on Machine</label>
+          <div class="row">
+            <input type="text" id="repo-path" value="./calculator" />
+            <button class="secondary" onclick="loadLocalWorkspace()">Load</button>
+          </div>
+          <p class="hint">Agent can only access files inside this folder.</p>
+        </div>
+
+        <div id="panel-upload" class="hidden">
+          <label for="file-upload">Select Python Files or a .ZIP Project</label>
+          <input type="file" id="file-upload" multiple accept=".py,.txt,.md,.json,.toml,.ini,.cfg,.yaml,.yml,.zip" />
+          <div style="margin-top: 8px;">
+            <button class="secondary" onclick="uploadFiles()">Upload to Isolated Sandbox</button>
+          </div>
+          <p class="hint" id="upload-status">Uploads are unpacked into an isolated temporary workspace (originals untouched).</p>
+        </div>
+
+        <div style="margin-top: 14px;">
+          <div class="row" style="justify-content: space-between;">
+            <label style="margin:0;">Authorized Writable Files</label>
+            <label class="checkbox-row" style="margin:0; font-size:12px;">
+              <input type="checkbox" id="allow-all" checked onchange="renderFiles()" /> Allow all
+            </label>
+          </div>
+          <div class="file-list" id="file-list">
+            <div class="hint" style="padding:8px;">Loading workspace files...</div>
+          </div>
+          <p class="hint">Uncheck "Allow all" and tick only specific files to enforce least-privilege write access.</p>
+        </div>
+      </div>
+
+      <div class="card" id="preview-card" style="display:none;">
+        <div class="row" style="justify-content: space-between;">
+          <h2 style="margin:0;" id="preview-title">File Preview</h2>
+          <button class="secondary" onclick="document.getElementById('preview-card').style.display='none'">Close</button>
+        </div>
+        <pre id="preview-content"></pre>
+      </div>
+    </section>
+
+    <section>
+      <div class="card">
+        <h2>2. Describe Task or Failing Test</h2>
+        <label for="prompt-input">Instruction for the Agent</label>
+        <textarea id="prompt-input" placeholder="Example: Run the tests, diagnose any failures via AST inspection, apply a minimal patch, and verify everything passes."></textarea>
+
+        <div class="row" style="margin-top: 8px; flex-wrap: wrap;">
+          <button class="secondary" onclick="setPreset('Run tests, diagnose failing cases with AST inspection, patch minimally, and verify all tests pass.')">Auto-Repair Tests</button>
+          <button class="secondary" onclick="setPreset('Review the authorized files for edge-case bugs (e.g. ZeroDivisionError, empty input) and add unit tests.')">Edge-Case Audit + Tests</button>
+        </div>
+
+        <div class="options-grid">
+          <div>
+            <label for="sandbox-mode">Execution Sandbox</label>
+            <select id="sandbox-mode">
+              <option value="auto">Auto (Docker if ready, else Local)</option>
+              <option value="docker">Docker Only (--network=none)</option>
+              <option value="local">Local Scoped Subprocess</option>
+            </select>
+          </div>
+          <div>
+            <label for="model-input">Model Override (optional)</label>
+            <input type="text" id="model-input" placeholder="Default from .env" />
+          </div>
+        </div>
+
+        <div class="row" style="gap: 18px; flex-wrap: wrap; margin-top: 8px;">
+          <label class="checkbox-row">
+            <input type="checkbox" id="require-approval" checked /> Require Human Approval (HITL)
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="create-branch" /> Create Git <code>ai-repair/*</code> Branch
+          </label>
+        </div>
+
+        <div class="row" style="margin-top: 14px;">
+          <button class="primary" id="run-btn" onclick="startRun()">Start Repair Agent</button>
+        </div>
+      </div>
+
+      <div class="hitl-box" id="hitl-box">
+        <h3 id="hitl-title">Approval Required</h3>
+        <pre id="hitl-details"></pre>
+        <div class="row" style="margin-top: 10px;">
+          <button class="approve" onclick="sendApproval(true)">Approve & Execute</button>
+          <button class="reject" onclick="sendApproval(false)">Reject Action</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content: space-between; margin-bottom: 10px;">
+          <h2 style="margin:0;">3. Live Agent Execution & Sandbox Telemetry</h2>
+          <span id="attempt-badge" class="badge">Attempt 0 / 3</span>
+        </div>
+        <div class="timeline" id="timeline">
+          <div class="hint">Waiting to start a run...</div>
+        </div>
+        <div class="metrics-bar" id="metrics-bar"></div>
+      </div>
+
+      <div class="card" id="failure-report-card" style="display:none; border-color: var(--red);">
+        <h2 style="color: var(--red);">Failure Root Cause Report</h2>
+        <pre id="failure-report-body"></pre>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content: space-between; margin-bottom: 8px;">
+          <h2 style="margin:0;">4. Verified Patch Diff & Export</h2>
+          <div class="row">
+            <button class="secondary" id="refresh-diff-btn" onclick="fetchDiff()" disabled>Refresh Diff</button>
+            <button class="secondary" id="dl-patch-btn" onclick="downloadPatch()" disabled>Download .patch</button>
+            <button class="secondary" id="dl-zip-btn" onclick="downloadZip()" disabled>Download Fixed .zip</button>
+          </div>
+        </div>
+        <div id="final-response" style="font-size:13px; line-height:1.5; margin-bottom:8px;"></div>
+        <pre id="diff-view">(No changes yet)</pre>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let workspaceMode = 'local';
+    let currentRepoPath = './calculator';
+    let currentUploadId = null;
+    let workspaceFiles = [];
+    let selectedWritable = new Set();
+    let currentRunId = null;
+    let evtSource = null;
+
+    async function init() {
+      try {
+        const res = await fetch('/api/health');
+        const data = await res.json();
+        const keyBadge = document.getElementById('badge-key');
+        keyBadge.textContent = data.api_key_configured ? 'OpenRouter Key: Ready' : 'OpenRouter Key: Missing';
+        keyBadge.className = 'badge ' + (data.api_key_configured ? 'ok' : 'err');
+
+        const dockerBadge = document.getElementById('badge-docker');
+        dockerBadge.textContent = data.docker_ready ? 'Docker Sandbox: Ready' : 'Docker Sandbox: Fallback (' + data.docker_reason + ')';
+        dockerBadge.className = 'badge ' + (data.docker_ready ? 'ok' : 'warn');
+      } catch (e) {
+        console.error(e);
+      }
+      await loadLocalWorkspace();
+    }
+
+    function switchMode(mode) {
+      workspaceMode = mode;
+      document.getElementById('tab-local').classList.toggle('active', mode === 'local');
+      document.getElementById('tab-upload').classList.toggle('active', mode === 'upload');
+      document.getElementById('panel-local').classList.toggle('hidden', mode !== 'local');
+      document.getElementById('panel-upload').classList.toggle('hidden', mode !== 'upload');
+    }
+
+    async function loadLocalWorkspace() {
+      const path = document.getElementById('repo-path').value.trim();
+      const res = await fetch('/api/workspace/inspect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ repo_path: path })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.detail || 'Failed to inspect directory');
+        return;
+      }
+      currentUploadId = null;
+      currentRepoPath = data.repo_path;
+      workspaceFiles = data.files;
+      selectedWritable = new Set(workspaceFiles.map(f => f.path));
+      renderFiles();
+    }
+
+    async function uploadFiles() {
+      const input = document.getElementById('file-upload');
+      if (!input.files.length) {
+        alert('Choose at least one file or .zip archive first.');
+        return;
+      }
+      const fd = new FormData();
+      for (const f of input.files) {
+        fd.append('files', f, f.name);
+      }
+      const res = await fetch('/api/workspace/upload', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.detail || 'Upload failed');
+        return;
+      }
+      currentUploadId = data.upload_id;
+      currentRepoPath = data.repo_path;
+      workspaceFiles = data.files;
+      selectedWritable = new Set(workspaceFiles.map(f => f.path));
+      document.getElementById('upload-status').textContent = 'Isolated sandbox ready: ' + data.files.length + ' files loaded.';
+      renderFiles();
+    }
+
+    function renderFiles() {
+      const listEl = document.getElementById('file-list');
+      const allowAll = document.getElementById('allow-all').checked;
+      if (!workspaceFiles.length) {
+        listEl.innerHTML = '<div class="hint" style="padding:8px;">No files found.</div>';
+        return;
+      }
+      listEl.innerHTML = '';
+      for (const f of workspaceFiles) {
+        const row = document.createElement('div');
+        row.className = 'file-item';
+
+        const left = document.createElement('div');
+        left.className = 'file-left';
+
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.disabled = allowAll;
+        cb.checked = allowAll || selectedWritable.has(f.path);
+        cb.onchange = () => {
+          if (cb.checked) selectedWritable.add(f.path);
+          else selectedWritable.delete(f.path);
+          renderFiles();
+        };
+
+        const name = document.createElement('span');
+        name.className = 'file-name';
+        name.textContent = f.path;
+        name.onclick = () => previewFile(f.path);
+
+        left.appendChild(cb);
+        left.appendChild(name);
+
+        const tag = document.createElement('span');
+        const writable = allowAll || selectedWritable.has(f.path);
+        tag.className = 'perm-tag' + (writable ? ' rw' : '');
+        tag.textContent = writable ? 'RW' : 'RO';
+
+        row.appendChild(left);
+        row.appendChild(tag);
+        listEl.appendChild(row);
+      }
+    }
+
+    async function previewFile(filePath) {
+      const payload = currentUploadId
+        ? { upload_id: currentUploadId, file_path: filePath }
+        : { repo_path: currentRepoPath, file_path: filePath };
+      const res = await fetch('/api/workspace/file', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.detail || 'Cannot preview file');
+        return;
+      }
+      document.getElementById('preview-title').textContent = filePath;
+      document.getElementById('preview-content').textContent = data.content;
+      document.getElementById('preview-card').style.display = 'block';
+    }
+
+    function setPreset(text) {
+      document.getElementById('prompt-input').value = text;
+    }
+
+    function addTimelineEvent(title, bodyText, tag = '') {
+      const tl = document.getElementById('timeline');
+      const item = document.createElement('div');
+      item.className = 'event-item';
+      const head = document.createElement('div');
+      head.className = 'event-head';
+      head.innerHTML = '<span>' + escapeHtml(title) + '</span><span>' + escapeHtml(tag) + '</span>';
+      item.appendChild(head);
+      if (bodyText) {
+        const pre = document.createElement('pre');
+        pre.textContent = bodyText;
+        item.appendChild(pre);
+      }
+      tl.appendChild(item);
+      tl.scrollTop = tl.scrollHeight;
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function renderDiff(diffText) {
+      const el = document.getElementById('diff-view');
+      if (!diffText) {
+        el.textContent = '(No file modifications detected)';
+        return;
+      }
+      const lines = diffText.split('\n').map(line => {
+        if (line.startsWith('+') && !line.startsWith('+++')) {
+          return '<span class="diff-line-add">' + escapeHtml(line) + '</span>';
+        }
+        if (line.startsWith('-') && !line.startsWith('---')) {
+          return '<span class="diff-line-del">' + escapeHtml(line) + '</span>';
+        }
+        if (line.startsWith('@@')) {
+          return '<span class="diff-line-hunk">' + escapeHtml(line) + '</span>';
+        }
+        return escapeHtml(line);
+      });
+      el.innerHTML = lines.join('\n');
+    }
+
+    async function startRun() {
+      const prompt = document.getElementById('prompt-input').value.trim();
+      if (!prompt) {
+        alert('Please enter an instruction or bug description.');
+        return;
+      }
+
+      const allowAll = document.getElementById('allow-all').checked;
+      const payload = {
+        prompt,
+        repo_path: currentUploadId ? null : currentRepoPath,
+        upload_id: currentUploadId,
+        allowed_write_files: allowAll ? null : Array.from(selectedWritable),
+        sandbox_mode: document.getElementById('sandbox-mode').value,
+        require_approval: document.getElementById('require-approval').checked,
+        create_branch: document.getElementById('create-branch').checked,
+        model: document.getElementById('model-input').value.trim() || null
+      };
+
+      document.getElementById('run-btn').disabled = true;
+      document.getElementById('timeline').innerHTML = '';
+      document.getElementById('metrics-bar').innerHTML = '';
+      document.getElementById('final-response').textContent = '';
+      document.getElementById('failure-report-card').style.display = 'none';
+      document.getElementById('attempt-badge').textContent = 'Attempt 0 / 3';
+      document.getElementById('attempt-badge').className = 'badge';
+      renderDiff('');
+
+      const res = await fetch('/api/runs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.detail || 'Could not start agent run');
+        document.getElementById('run-btn').disabled = false;
+        return;
+      }
+
+      currentRunId = data.run_id;
+      document.getElementById('refresh-diff-btn').disabled = false;
+      document.getElementById('dl-patch-btn').disabled = false;
+      document.getElementById('dl-zip-btn').disabled = false;
+
+      if (evtSource) evtSource.close();
+      evtSource = new EventSource('/api/runs/' + currentRunId + '/events');
+      evtSource.onmessage = async (msg) => {
+        const ev = JSON.parse(msg.data);
+        if (ev.type === 'run_started') {
+          const scope = ev.allowed_write_files === null
+            ? 'All workspace files'
+            : (ev.allowed_write_files.length ? ev.allowed_write_files.join(', ') : 'Read-only');
+          addTimelineEvent('Run Started', 'Sandbox: ' + ev.sandbox_mode + '\nWritable scope: ' + scope, ev.model);
+        } else if (ev.type === 'turn_start') {
+          addTimelineEvent('Reasoning Turn ' + ev.turn + '/' + ev.max_turns, '');
+        } else if (ev.type === 'tool_call') {
+          addTimelineEvent('Tool Call: ' + ev.tool, ev.arguments, 'Turn ' + ev.turn);
+        } else if (ev.type === 'tool_result') {
+          addTimelineEvent('Tool Result: ' + ev.tool, ev.content, 'Turn ' + ev.turn);
+        } else if (ev.type === 'approval_required') {
+          document.getElementById('hitl-title').textContent = 'HITL Approval Required: ' + ev.tool;
+          const preview = ev.args.diff_preview ? ev.args.diff_preview : JSON.stringify(ev.args, null, 2);
+          document.getElementById('hitl-details').textContent = preview;
+          document.getElementById('hitl-box').style.display = 'block';
+        } else if (ev.type === 'approval_resolved') {
+          document.getElementById('hitl-box').style.display = 'none';
+          addTimelineEvent('HITL Decision: ' + ev.tool, ev.approved ? 'Approved by user' : 'Rejected by user');
+        } else if (ev.type === 'attempt_update') {
+          const badge = document.getElementById('attempt-badge');
+          badge.textContent = 'Attempt ' + ev.attempt + ' / ' + ev.max_attempts;
+          badge.className = 'badge ' + (ev.status === 'passed' ? 'ok' : 'warn');
+        } else if (ev.type === 'failure_report') {
+          document.getElementById('failure-report-card').style.display = 'block';
+          document.getElementById('failure-report-body').textContent = ev.report;
+        } else if (ev.type === 'error') {
+          addTimelineEvent('Error', ev.message, 'ERROR');
+        } else if (ev.type === 'completed') {
+          document.getElementById('run-btn').disabled = false;
+          document.getElementById('hitl-box').style.display = 'none';
+          document.getElementById('final-response').textContent = ev.final_response || ('Finished with status: ' + ev.status);
+          if (ev.status === 'failed_max_retries' && ev.final_response) {
+            document.getElementById('failure-report-card').style.display = 'block';
+            document.getElementById('failure-report-body').textContent = ev.final_response;
+          }
+          document.getElementById('metrics-bar').innerHTML =
+            '<span class="badge ' + (ev.status === 'resolved' ? 'ok' : 'err') + '">Status: ' + escapeHtml(ev.status) + '</span>' +
+            '<span class="badge">Turns: ' + ev.turns + '</span>' +
+            '<span class="badge">Attempts: ' + (ev.repair_attempts || 0) + '</span>' +
+            '<span class="badge">Tokens: ' + ev.total_tokens + '</span>' +
+            '<span class="badge">Duration: ' + ev.duration_seconds + 's</span>' +
+            '<span class="badge">Patches: ' + ev.patch_attempts + '</span>';
+          evtSource.close();
+          await fetchDiff();
+          if (workspaceMode === 'local') await loadLocalWorkspace();
+        }
+      };
+      evtSource.onerror = () => {
+        if (evtSource) evtSource.close();
+        const btn = document.getElementById('run-btn');
+        if (btn.disabled) {
+          btn.disabled = false;
+          addTimelineEvent('Stream Disconnected', 'Connection lost or stream ended unexpectedly. You can retry the run.', 'DISCONNECT');
+        }
+      };
+    }
+
+    async function sendApproval(approved) {
+      if (!currentRunId) return;
+      await fetch('/api/runs/' + currentRunId + '/approve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approved })
+      });
+    }
+
+    async function fetchDiff() {
+      if (!currentRunId) return;
+      const res = await fetch('/api/runs/' + currentRunId + '/diff');
+      const data = await res.json();
+      renderDiff(data.diff);
+    }
+
+    function downloadPatch() {
+      if (currentRunId) window.location.href = '/api/runs/' + currentRunId + '/patch';
+    }
+
+    function downloadZip() {
+      if (currentRunId) window.location.href = '/api/runs/' + currentRunId + '/download';
+    }
+
+    init();
+  </script>
+</body>
+</html>
